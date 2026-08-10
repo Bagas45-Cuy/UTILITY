@@ -1,4 +1,4 @@
--- Roblox Custom GUI - BagasHub (Updated with NoClip)
+-- Roblox Custom GUI - BagasHub (Updated with Fly V3 System)
 local ScreenGui = Instance.new("ScreenGui")
 local MainFrame = Instance.new("Frame")
 local MainCorner = Instance.new("UICorner")
@@ -203,13 +203,24 @@ game:GetService("UserInputService").JumpRequest:Connect(function()
 end)
 
 ----------------------------------------------------
--- 3. NOCLIP (TEMBUS TEMBOK)
+-- 3. NOCLIP (FIXED OFF BUG)
 ----------------------------------------------------
 local NoClipBtn = createButton("NoClip: OFF")
 NoClipBtn.Parent = Container
 
 local noClipEnabled = false
 local noclipConnection
+
+local function setCharacterCollision(state)
+    local char = game.Players.LocalPlayer.Character
+    if char then
+        for _, v in pairs(char:GetDescendants()) do
+            if v:IsA("BasePart") and v.Name ~= "HumanoidRootPart" then
+                v.CanCollide = state
+            end
+        end
+    end
+end
 
 NoClipBtn.MouseButton1Click:Connect(function()
     noClipEnabled = not noClipEnabled
@@ -218,27 +229,25 @@ NoClipBtn.MouseButton1Click:Connect(function()
         NoClipBtn.Text = "NoClip: ON"
         
         noclipConnection = game:GetService("RunService").Stepped:Connect(function()
-            local char = game.Players.LocalPlayer.Character
-            if char and noClipEnabled then
-                for _, v in pairs(char:GetDescendants()) do
-                    if v:IsA("BasePart") then
-                        v.CanCollide = false
-                    end
-                end
+            if noClipEnabled then
+                setCharacterCollision(false)
             end
         end)
     else
         NoClipBtn.BackgroundColor3 = Color3.fromRGB(239, 68, 68)
         NoClipBtn.Text = "NoClip: OFF"
+        
         if noclipConnection then
             noclipConnection:Disconnect()
             noclipConnection = nil
         end
+        
+        setCharacterCollision(true)
     end
 end)
 
 ----------------------------------------------------
--- 4. FITUR FLY
+-- 4. FITUR FLY (LOGIKA FLY V3 SAMA DENGAN SCRIPT CONTOH)
 ----------------------------------------------------
 local FlyFrame = Instance.new("Frame")
 FlyFrame.Parent = Container
@@ -273,74 +282,158 @@ PlusBtn.Parent = FlyFrame
 PlusBtn.Position = UDim2.new(1, -24, 0, 0)
 PlusBtn.Size = UDim2.new(0, 24, 1, 0)
 
-local flying = false
-local flyLevel = 1
-local bodyVelocity, bodyGyro
-local renderConnection
+local nowe = false
+local speeds = 1
+local tpwalking = false
 
-PlusBtn.MouseButton1Click:Connect(function()
-    flyLevel = flyLevel + 1
-    FlySpeedLabel.Text = tostring(flyLevel)
-end)
-
-MinusBtn.MouseButton1Click:Connect(function()
-    if flyLevel > 1 then
-        flyLevel = flyLevel - 1
-        FlySpeedLabel.Text = tostring(flyLevel)
+local function startTpWalk()
+    tpwalking = true
+    for i = 1, speeds do
+        task.spawn(function()
+            local hb = game:GetService("RunService").Heartbeat
+            while tpwalking and hb:Wait() do
+                local plr = game.Players.LocalPlayer
+                local chr = plr.Character
+                local hum = chr and chr:FindFirstChildWhichIsA("Humanoid")
+                if chr and hum and hum.Parent then
+                    if hum.MoveDirection.Magnitude > 0 then
+                        chr:TranslateBy(hum.MoveDirection)
+                    end
+                end
+            end
+        end)
     end
-end)
-
-local function startFlying()
-    local player = game.Players.LocalPlayer
-    local char = player.Character or player.CharacterAdded:Wait()
-    local root = char:WaitForChild("HumanoidRootPart")
-
-    bodyVelocity = Instance.new("BodyVelocity")
-    bodyVelocity.MaxForce = Vector3.new(1, 1, 1) * 10^6
-    bodyVelocity.Velocity = Vector3.zero
-    bodyVelocity.Parent = root
-
-    bodyGyro = Instance.new("BodyGyro")
-    bodyGyro.MaxTorque = Vector3.new(1, 1, 1) * 10^6
-    bodyGyro.CFrame = root.CFrame
-    bodyGyro.Parent = root
-
-    local camera = workspace.CurrentCamera
-
-    renderConnection = game:GetService("RunService").RenderStepped:Connect(function()
-        if flying and root then
-            bodyGyro.CFrame = camera.CFrame
-            local moveVector = Vector3.zero
-            local uis = game:GetService("UserInputService")
-            
-            if uis:IsKeyDown(Enum.KeyCode.W) then moveVector = moveVector + camera.CFrame.LookVector end
-            if uis:IsKeyDown(Enum.KeyCode.S) then moveVector = moveVector - camera.CFrame.LookVector end
-            if uis:IsKeyDown(Enum.KeyCode.A) then moveVector = moveVector - camera.CFrame.RightVector end
-            if uis:IsKeyDown(Enum.KeyCode.D) then moveVector = moveVector + camera.CFrame.RightVector end
-            if uis:IsKeyDown(Enum.KeyCode.Space) then moveVector = moveVector + Vector3.new(0, 1, 0) end
-            if uis:IsKeyDown(Enum.KeyCode.LeftShift) then moveVector = moveVector - Vector3.new(0, 1, 0) end
-
-            bodyVelocity.Velocity = moveVector * (flyLevel * 50)
-        end
-    end)
 end
 
-local function stopFlying()
-    if renderConnection then renderConnection:Disconnect() end
-    if bodyVelocity then bodyVelocity:Destroy() end
-    if bodyGyro then bodyGyro:Destroy() end
+local function toggleFly()
+    local speaker = game.Players.LocalPlayer
+    if nowe then
+        nowe = false
+        tpwalking = false
+        
+        local hum = speaker.Character and speaker.Character:FindFirstChildOfClass("Humanoid")
+        if hum then
+            hum:SetStateEnabled(Enum.HumanoidStateType.Climbing, true)
+            hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
+            hum:SetStateEnabled(Enum.HumanoidStateType.Flying, true)
+            hum:SetStateEnabled(Enum.HumanoidStateType.Freefall, true)
+            hum:SetStateEnabled(Enum.HumanoidStateType.GettingUp, true)
+            hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+            hum:SetStateEnabled(Enum.HumanoidStateType.Landed, true)
+            hum:SetStateEnabled(Enum.HumanoidStateType.Physics, true)
+            hum:SetStateEnabled(Enum.HumanoidStateType.PlatformStanding, true)
+            hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, true)
+            hum:SetStateEnabled(Enum.HumanoidStateType.Running, true)
+            hum:SetStateEnabled(Enum.HumanoidStateType.RunningNoPhysics, true)
+            hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
+            hum:SetStateEnabled(Enum.HumanoidStateType.StrafingNoPhysics, true)
+            hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, true)
+            hum:ChangeState(Enum.HumanoidStateType.RunningNoPhysics)
+            hum.PlatformStand = false
+        end
+        if speaker.Character and speaker.Character:FindFirstChild("Animate") then
+            speaker.Character.Animate.Disabled = false
+        end
+    else
+        nowe = true
+        startTpWalk()
+
+        if speaker.Character and speaker.Character:FindFirstChild("Animate") then
+            speaker.Character.Animate.Disabled = true
+        end
+        
+        local Hum = speaker.Character and speaker.Character:FindFirstChildOfClass("Humanoid")
+        if Hum then
+            for _, v in next, Hum:GetPlayingAnimationTracks() do
+                v:AdjustSpeed(0)
+            end
+            Hum:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
+            Hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+            Hum:SetStateEnabled(Enum.HumanoidStateType.Flying, false)
+            Hum:SetStateEnabled(Enum.HumanoidStateType.Freefall, false)
+            Hum:SetStateEnabled(Enum.HumanoidStateType.GettingUp, false)
+            Hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+            Hum:SetStateEnabled(Enum.HumanoidStateType.Landed, false)
+            Hum:SetStateEnabled(Enum.HumanoidStateType.Physics, false)
+            Hum:SetStateEnabled(Enum.HumanoidStateType.PlatformStanding, false)
+            Hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+            Hum:SetStateEnabled(Enum.HumanoidStateType.Running, false)
+            Hum:SetStateEnabled(Enum.HumanoidStateType.RunningNoPhysics, false)
+            Hum:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
+            Hum:SetStateEnabled(Enum.HumanoidStateType.StrafingNoPhysics, false)
+            Hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
+            Hum:ChangeState(Enum.HumanoidStateType.Swimming)
+        end
+
+        task.spawn(function()
+            local plr = game.Players.LocalPlayer
+            local char = plr.Character
+            if not char then return end
+            
+            local targetPart = char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso")
+            if not targetPart then return end
+
+            local bg = Instance.new("BodyGyro", targetPart)
+            bg.P = 9e4
+            bg.maxTorque = Vector3.new(9e9, 9e9, 9e9)
+            bg.cframe = targetPart.CFrame
+            
+            local bv = Instance.new("BodyVelocity", targetPart)
+            bv.velocity = Vector3.new(0, 0.1, 0)
+            bv.maxForce = Vector3.new(9e9, 9e9, 9e9)
+
+            if plr.Character and plr.Character:FindFirstChildOfClass("Humanoid") then
+                plr.Character.Humanoid.PlatformStand = true
+            end
+
+            while nowe and plr.Character and plr.Character:FindFirstChildOfClass("Humanoid") and plr.Character.Humanoid.Health > 0 do
+                game:GetService("RunService").RenderStepped:Wait()
+                bg.cframe = workspace.CurrentCamera.CFrame
+            end
+
+            bg:Destroy()
+            bv:Destroy()
+            if plr.Character and plr.Character:FindFirstChildOfClass("Humanoid") then
+                plr.Character.Humanoid.PlatformStand = false
+            end
+            if plr.Character and plr.Character:FindFirstChild("Animate") then
+                plr.Character.Animate.Disabled = false
+            end
+            tpwalking = false
+        end)
+    end
 end
 
 FlyToggleBtn.MouseButton1Click:Connect(function()
-    flying = not flying
-    if flying then
+    toggleFly()
+    if nowe then
         FlyToggleBtn.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
         FlyToggleBtn.Text = "Fly: ON"
-        startFlying()
     else
         FlyToggleBtn.BackgroundColor3 = Color3.fromRGB(239, 68, 68)
         FlyToggleBtn.Text = "Fly: OFF"
-        stopFlying()
+    end
+end)
+
+PlusBtn.MouseButton1Click:Connect(function()
+    speeds = speeds + 1
+    FlySpeedLabel.Text = tostring(speeds)
+    if nowe then
+        tpwalking = false
+        task.wait(0.1)
+        startTpWalk()
+    end
+end)
+
+MinusBtn.MouseButton1Click:Connect(function()
+    if speeds > 1 then
+        speeds = speeds - 1
+        FlySpeedLabel.Text = tostring(speeds)
+        if nowe then
+            tpwalking = false
+            task.wait(0.1)
+            startTpWalk()
+        end
     end
 end)
 
@@ -465,9 +558,10 @@ end)
 -- CLOSE & MINIMIZE CONTROL
 ----------------------------------------------------
 CloseBtn.MouseButton1Click:Connect(function()
-    if flying then stopFlying() end
+    if nowe then toggleFly() end
     if flingConnection then flingConnection:Disconnect() end
     if noclipConnection then noclipConnection:Disconnect() end
+    setCharacterCollision(true)
     ScreenGui:Destroy()
 end)
 
