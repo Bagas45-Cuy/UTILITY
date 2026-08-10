@@ -1,0 +1,486 @@
+-- Roblox Custom GUI - BagasHub (Updated with NoClip)
+local ScreenGui = Instance.new("ScreenGui")
+local MainFrame = Instance.new("Frame")
+local MainCorner = Instance.new("UICorner")
+local MainStroke = Instance.new("UIStroke")
+
+local TitleBar = Instance.new("Frame")
+local TitleBarCorner = Instance.new("UICorner")
+local TitleLabel = Instance.new("TextLabel")
+local CloseBtn = Instance.new("TextButton")
+local CloseCorner = Instance.new("UICorner")
+local MinimizeBtn = Instance.new("TextButton")
+local MinimizeCorner = Instance.new("UICorner")
+
+local Container = Instance.new("Frame")
+local UIListLayout = Instance.new("UIListLayout")
+local UIPadding = Instance.new("UIPadding")
+
+-- Auto-parenting
+local ParentContainer = (gethui and gethui()) or game:GetService("CoreGui") or game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+ScreenGui.Parent = ParentContainer
+ScreenGui.Name = "BagasHubRefined"
+
+-- Main Frame
+MainFrame.Name = "MainFrame"
+MainFrame.Parent = ScreenGui
+MainFrame.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
+MainFrame.Position = UDim2.new(0.35, 0, 0.2, 0)
+MainFrame.Size = UDim2.new(0, 260, 0, 315)
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.ClipsDescendants = true
+
+MainCorner.CornerRadius = UDim.new(0, 10)
+MainCorner.Parent = MainFrame
+
+MainStroke.Color = Color3.fromRGB(37, 99, 235)
+MainStroke.Thickness = 1.5
+MainStroke.Parent = MainFrame
+
+-- Title Bar
+TitleBar.Name = "TitleBar"
+TitleBar.Parent = MainFrame
+TitleBar.BackgroundColor3 = Color3.fromRGB(30, 58, 138)
+TitleBar.Size = UDim2.new(1, 0, 0, 32)
+
+TitleBarCorner.CornerRadius = UDim.new(0, 10)
+TitleBarCorner.Parent = TitleBar
+
+TitleLabel.Name = "TitleLabel"
+TitleLabel.Parent = TitleBar
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Position = UDim2.new(0, 10, 0, 0)
+TitleLabel.Size = UDim2.new(1, -65, 1, 0)
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.Text = "Utility / BagasHub"
+TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+TitleLabel.TextSize = 12
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+-- Close Button
+CloseBtn.Name = "CloseBtn"
+CloseBtn.Parent = TitleBar
+CloseBtn.BackgroundColor3 = Color3.fromRGB(220, 38, 38)
+CloseBtn.Position = UDim2.new(1, -26, 0, 4)
+CloseBtn.Size = UDim2.new(0, 22, 0, 22)
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.Text = "X"
+CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseBtn.TextSize = 11
+
+CloseCorner.CornerRadius = UDim.new(0, 6)
+CloseCorner.Parent = CloseBtn
+
+-- Minimize Button
+MinimizeBtn.Name = "MinimizeBtn"
+MinimizeBtn.Parent = TitleBar
+MinimizeBtn.BackgroundColor3 = Color3.fromRGB(37, 99, 235)
+MinimizeBtn.Position = UDim2.new(1, -52, 0, 4)
+MinimizeBtn.Size = UDim2.new(0, 22, 0, 22)
+MinimizeBtn.Font = Enum.Font.GothamBold
+MinimizeBtn.Text = "-"
+MinimizeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+MinimizeBtn.TextSize = 13
+
+MinimizeCorner.CornerRadius = UDim.new(0, 6)
+MinimizeCorner.Parent = MinimizeBtn
+
+-- Container
+Container.Name = "Container"
+Container.Parent = MainFrame
+Container.BackgroundTransparency = 1
+Container.Position = UDim2.new(0, 0, 0, 32)
+Container.Size = UDim2.new(1, 0, 1, -32)
+
+UIListLayout.Parent = Container
+UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+UIListLayout.Padding = UDim.new(0, 8)
+
+UIPadding.Parent = Container
+UIPadding.PaddingTop = UDim.new(0, 10)
+UIPadding.PaddingLeft = UDim.new(0, 10)
+UIPadding.PaddingRight = UDim.new(0, 10)
+
+-- Helper Function
+local function createButton(text, bgCol)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 32)
+    btn.BackgroundColor3 = bgCol or Color3.fromRGB(239, 68, 68)
+    btn.Font = Enum.Font.GothamBold
+    btn.Text = text
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.TextSize = 11
+    btn.AutoButtonColor = true
+    
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 6)
+    corner.Parent = btn
+    return btn
+end
+
+----------------------------------------------------
+-- 0. ANTI AFK (AUTO ON BACKGROUND)
+----------------------------------------------------
+task.spawn(function()
+    local VirtualUser = game:GetService("VirtualUser")
+    game:GetService("Players").LocalPlayer.Idled:Connect(function()
+        VirtualUser:Button2Down(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+        task.wait(1)
+        VirtualUser:Button2Up(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+    end)
+end)
+
+----------------------------------------------------
+-- 1. PENGATURAN KECEPATAN (WALKSPEED)
+----------------------------------------------------
+local SpeedFrame = Instance.new("Frame")
+SpeedFrame.Parent = Container
+SpeedFrame.Size = UDim2.new(1, 0, 0, 32)
+SpeedFrame.BackgroundTransparency = 1
+
+local SpeedInput = Instance.new("TextBox")
+SpeedInput.Parent = SpeedFrame
+SpeedInput.Size = UDim2.new(0.52, -4, 1, 0)
+SpeedInput.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+SpeedInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpeedInput.PlaceholderText = "Speed (16)"
+SpeedInput.PlaceholderColor3 = Color3.fromRGB(148, 163, 184)
+SpeedInput.Text = ""
+SpeedInput.Font = Enum.Font.Gotham
+SpeedInput.TextSize = 11
+
+local SpeedCorner = Instance.new("UICorner")
+SpeedCorner.CornerRadius = UDim.new(0, 6)
+SpeedCorner.Parent = SpeedInput
+
+local NormalSpeedBtn = createButton("Reset (16)", Color3.fromRGB(37, 99, 235))
+NormalSpeedBtn.Parent = SpeedFrame
+NormalSpeedBtn.Position = UDim2.new(0.52, 4, 0, 0)
+NormalSpeedBtn.Size = UDim2.new(0.48, -4, 1, 0)
+
+SpeedInput.FocusLost:Connect(function(enterPressed)
+    if enterPressed then
+        local num = tonumber(SpeedInput.Text)
+        if num and game.Players.LocalPlayer.Character and game.Players.LocalPlayer.Character:FindFirstChild("Humanoid") then
+            game.Players.LocalPlayer.Character.Humanoid.WalkSpeed = num
+        end
+    end
+end)
+
+NormalSpeedBtn.MouseButton1Click:Connect(function()
+    if game.Players.LocalPlayer.Character and game.Players.LocalPlayer.Character:FindFirstChild("Humanoid") then
+        game.Players.LocalPlayer.Character.Humanoid.WalkSpeed = 16
+        SpeedInput.Text = "16"
+    end
+end)
+
+----------------------------------------------------
+-- 2. INFINITE JUMP
+----------------------------------------------------
+local InfJumpBtn = createButton("Infinite Jump: OFF")
+InfJumpBtn.Parent = Container
+
+local infJumpEnabled = false
+InfJumpBtn.MouseButton1Click:Connect(function()
+    infJumpEnabled = not infJumpEnabled
+    if infJumpEnabled then
+        InfJumpBtn.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
+        InfJumpBtn.Text = "Infinite Jump: ON"
+    else
+        InfJumpBtn.BackgroundColor3 = Color3.fromRGB(239, 68, 68)
+        InfJumpBtn.Text = "Infinite Jump: OFF"
+    end
+end)
+
+game:GetService("UserInputService").JumpRequest:Connect(function()
+    if infJumpEnabled then
+        local char = game.Players.LocalPlayer.Character
+        if char and char:FindFirstChildOfClass("Humanoid") then
+            char:FindFirstChildOfClass("Humanoid"):ChangeState("Jumping")
+        end
+    end
+end)
+
+----------------------------------------------------
+-- 3. NOCLIP (TEMBUS TEMBOK)
+----------------------------------------------------
+local NoClipBtn = createButton("NoClip: OFF")
+NoClipBtn.Parent = Container
+
+local noClipEnabled = false
+local noclipConnection
+
+NoClipBtn.MouseButton1Click:Connect(function()
+    noClipEnabled = not noClipEnabled
+    if noClipEnabled then
+        NoClipBtn.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
+        NoClipBtn.Text = "NoClip: ON"
+        
+        noclipConnection = game:GetService("RunService").Stepped:Connect(function()
+            local char = game.Players.LocalPlayer.Character
+            if char and noClipEnabled then
+                for _, v in pairs(char:GetDescendants()) do
+                    if v:IsA("BasePart") then
+                        v.CanCollide = false
+                    end
+                end
+            end
+        end)
+    else
+        NoClipBtn.BackgroundColor3 = Color3.fromRGB(239, 68, 68)
+        NoClipBtn.Text = "NoClip: OFF"
+        if noclipConnection then
+            noclipConnection:Disconnect()
+            noclipConnection = nil
+        end
+    end
+end)
+
+----------------------------------------------------
+-- 4. FITUR FLY
+----------------------------------------------------
+local FlyFrame = Instance.new("Frame")
+FlyFrame.Parent = Container
+FlyFrame.Size = UDim2.new(1, 0, 0, 32)
+FlyFrame.BackgroundTransparency = 1
+
+local FlyToggleBtn = createButton("Fly: OFF")
+FlyToggleBtn.Parent = FlyFrame
+FlyToggleBtn.Size = UDim2.new(0.45, -2, 1, 0)
+
+local MinusBtn = createButton("-", Color3.fromRGB(37, 99, 235))
+MinusBtn.Parent = FlyFrame
+MinusBtn.Position = UDim2.new(0.45, 2, 0, 0)
+MinusBtn.Size = UDim2.new(0, 24, 1, 0)
+
+local FlySpeedLabel = Instance.new("TextLabel")
+FlySpeedLabel.Parent = FlyFrame
+FlySpeedLabel.Position = UDim2.new(0.45, 28, 0, 0)
+FlySpeedLabel.Size = UDim2.new(0.55, -54, 1, 0)
+FlySpeedLabel.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+FlySpeedLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+FlySpeedLabel.Text = "1"
+FlySpeedLabel.Font = Enum.Font.Gotham
+FlySpeedLabel.TextSize = 11
+
+local LabelCorner = Instance.new("UICorner")
+LabelCorner.CornerRadius = UDim.new(0, 6)
+LabelCorner.Parent = FlySpeedLabel
+
+local PlusBtn = createButton("+", Color3.fromRGB(37, 99, 235))
+PlusBtn.Parent = FlyFrame
+PlusBtn.Position = UDim2.new(1, -24, 0, 0)
+PlusBtn.Size = UDim2.new(0, 24, 1, 0)
+
+local flying = false
+local flyLevel = 1
+local bodyVelocity, bodyGyro
+local renderConnection
+
+PlusBtn.MouseButton1Click:Connect(function()
+    flyLevel = flyLevel + 1
+    FlySpeedLabel.Text = tostring(flyLevel)
+end)
+
+MinusBtn.MouseButton1Click:Connect(function()
+    if flyLevel > 1 then
+        flyLevel = flyLevel - 1
+        FlySpeedLabel.Text = tostring(flyLevel)
+    end
+end)
+
+local function startFlying()
+    local player = game.Players.LocalPlayer
+    local char = player.Character or player.CharacterAdded:Wait()
+    local root = char:WaitForChild("HumanoidRootPart")
+
+    bodyVelocity = Instance.new("BodyVelocity")
+    bodyVelocity.MaxForce = Vector3.new(1, 1, 1) * 10^6
+    bodyVelocity.Velocity = Vector3.zero
+    bodyVelocity.Parent = root
+
+    bodyGyro = Instance.new("BodyGyro")
+    bodyGyro.MaxTorque = Vector3.new(1, 1, 1) * 10^6
+    bodyGyro.CFrame = root.CFrame
+    bodyGyro.Parent = root
+
+    local camera = workspace.CurrentCamera
+
+    renderConnection = game:GetService("RunService").RenderStepped:Connect(function()
+        if flying and root then
+            bodyGyro.CFrame = camera.CFrame
+            local moveVector = Vector3.zero
+            local uis = game:GetService("UserInputService")
+            
+            if uis:IsKeyDown(Enum.KeyCode.W) then moveVector = moveVector + camera.CFrame.LookVector end
+            if uis:IsKeyDown(Enum.KeyCode.S) then moveVector = moveVector - camera.CFrame.LookVector end
+            if uis:IsKeyDown(Enum.KeyCode.A) then moveVector = moveVector - camera.CFrame.RightVector end
+            if uis:IsKeyDown(Enum.KeyCode.D) then moveVector = moveVector + camera.CFrame.RightVector end
+            if uis:IsKeyDown(Enum.KeyCode.Space) then moveVector = moveVector + Vector3.new(0, 1, 0) end
+            if uis:IsKeyDown(Enum.KeyCode.LeftShift) then moveVector = moveVector - Vector3.new(0, 1, 0) end
+
+            bodyVelocity.Velocity = moveVector * (flyLevel * 50)
+        end
+    end)
+end
+
+local function stopFlying()
+    if renderConnection then renderConnection:Disconnect() end
+    if bodyVelocity then bodyVelocity:Destroy() end
+    if bodyGyro then bodyGyro:Destroy() end
+end
+
+FlyToggleBtn.MouseButton1Click:Connect(function()
+    flying = not flying
+    if flying then
+        FlyToggleBtn.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
+        FlyToggleBtn.Text = "Fly: ON"
+        startFlying()
+    else
+        FlyToggleBtn.BackgroundColor3 = Color3.fromRGB(239, 68, 68)
+        FlyToggleBtn.Text = "Fly: OFF"
+        stopFlying()
+    end
+end)
+
+----------------------------------------------------
+-- 5. WALKFLING
+----------------------------------------------------
+local WalkFlingBtn = createButton("WalkFling: OFF")
+WalkFlingBtn.Parent = Container
+
+local walkFlingEnabled = false
+local flingConnection
+
+WalkFlingBtn.MouseButton1Click:Connect(function()
+    walkFlingEnabled = not walkFlingEnabled
+    if walkFlingEnabled then
+        WalkFlingBtn.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
+        WalkFlingBtn.Text = "WalkFling: ON"
+        
+        flingConnection = game:GetService("RunService").Heartbeat:Connect(function()
+            local player = game.Players.LocalPlayer
+            local character = player.Character
+            if not character then return end
+            local root = character:FindFirstChild("HumanoidRootPart")
+            
+            if root and walkFlingEnabled then
+                local oldVel = root.AssemblyLinearVelocity
+                root.AssemblyLinearVelocity = Vector3.new(10000, 10000, 10000)
+                game:GetService("RunService").RenderStepped:Wait()
+                root.AssemblyLinearVelocity = oldVel
+            end
+        end)
+    else
+        WalkFlingBtn.BackgroundColor3 = Color3.fromRGB(239, 68, 68)
+        WalkFlingBtn.Text = "WalkFling: OFF"
+        if flingConnection then
+            flingConnection:Disconnect()
+            flingConnection = nil
+        end
+    end
+end)
+
+----------------------------------------------------
+-- 6. INSTANT INTERACT
+----------------------------------------------------
+local InstantInteractBtn = createButton("Instant Interact: OFF")
+InstantInteractBtn.Parent = Container
+
+local instantInteract = false
+InstantInteractBtn.MouseButton1Click:Connect(function()
+    instantInteract = not instantInteract
+    if instantInteract then
+        InstantInteractBtn.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
+        InstantInteractBtn.Text = "Instant Interact: ON"
+    else
+        InstantInteractBtn.BackgroundColor3 = Color3.fromRGB(239, 68, 68)
+        InstantInteractBtn.Text = "Instant Interact: OFF"
+    end
+end)
+
+task.spawn(function()
+    while true do
+        task.wait(0.3)
+        if instantInteract then
+            for _, v in pairs(workspace:GetDescendants()) do
+                if v:IsA("ProximityPrompt") then
+                    v.HoldDuration = 0
+                end
+            end
+        end
+    end
+end)
+
+----------------------------------------------------
+-- 7. INFINITE PROXIMITY RANGE
+----------------------------------------------------
+local ProxiReachBtn = createButton("Inf Proximity Range: OFF")
+ProxiReachBtn.Parent = Container
+
+local proxiReach = false
+local defaultProxiData = {}
+
+ProxiReachBtn.MouseButton1Click:Connect(function()
+    proxiReach = not proxiReach
+    if proxiReach then
+        ProxiReachBtn.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
+        ProxiReachBtn.Text = "Inf Proximity Range: ON"
+    else
+        ProxiReachBtn.BackgroundColor3 = Color3.fromRGB(239, 68, 68)
+        ProxiReachBtn.Text = "Inf Proximity Range: OFF"
+        
+        for prompt, data in pairs(defaultProxiData) do
+            if prompt and prompt.Parent then
+                prompt.MaxActivationDistance = data.Distance
+                prompt.RequiresLineOfSight = data.Sight
+            end
+        end
+        defaultProxiData = {}
+    end
+end)
+
+task.spawn(function()
+    while true do
+        task.wait(0.5)
+        if proxiReach then
+            for _, v in pairs(workspace:GetDescendants()) do
+                if v:IsA("ProximityPrompt") then
+                    if not defaultProxiData[v] then
+                        defaultProxiData[v] = {
+                            Distance = v.MaxActivationDistance,
+                            Sight = v.RequiresLineOfSight
+                        }
+                    end
+                    v.MaxActivationDistance = 99999
+                    v.RequiresLineOfSight = false
+                end
+            end
+        end
+    end
+end)
+
+----------------------------------------------------
+-- CLOSE & MINIMIZE CONTROL
+----------------------------------------------------
+CloseBtn.MouseButton1Click:Connect(function()
+    if flying then stopFlying() end
+    if flingConnection then flingConnection:Disconnect() end
+    if noclipConnection then noclipConnection:Disconnect() end
+    ScreenGui:Destroy()
+end)
+
+local minimized = false
+MinimizeBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    if minimized then
+        Container.Visible = false
+        MainFrame.Size = UDim2.new(0, 260, 0, 32)
+        MinimizeBtn.Text = "+"
+    else
+        Container.Visible = true
+        MainFrame.Size = UDim2.new(0, 260, 0, 315)
+        MinimizeBtn.Text = "-"
+    end
+end)
