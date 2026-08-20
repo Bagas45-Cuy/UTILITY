@@ -1,4 +1,4 @@
--- Roblox Custom GUI - BagasHub (Original State Restore Unclip + Server Hop)
+-- Roblox Custom GUI - BagasHub
 local ScreenGui = Instance.new("ScreenGui")
 local MainFrame = Instance.new("Frame")
 local MainCorner = Instance.new("UICorner")
@@ -26,7 +26,7 @@ MainFrame.Name = "MainFrame"
 MainFrame.Parent = ScreenGui
 MainFrame.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
 MainFrame.Position = UDim2.new(0.35, 0, 0.18, 0)
-MainFrame.Size = UDim2.new(0, 260, 0, 395) -- Diperbesar sedikit agar muat kolom baru
+MainFrame.Size = UDim2.new(0, 260, 0, 395)
 MainFrame.Active = true
 MainFrame.Draggable = true
 MainFrame.ClipsDescendants = true
@@ -120,20 +120,18 @@ local function createButton(text, bgCol)
 end
 
 ----------------------------------------------------
--- 0. ANTI AFK (PERBAIKAN FITUR)
+-- 0. ANTI AFK
 ----------------------------------------------------
 task.spawn(function()
     local Players = game:GetService("Players")
     local VirtualUser = game:GetService("VirtualUser")
     local LocalPlayer = Players.LocalPlayer
 
-    -- Method 1: Bypass Event Idled
     LocalPlayer.Idled:Connect(function()
         VirtualUser:CaptureController()
         VirtualUser:ClickButton2(Vector2.new())
     end)
 
-    -- Method 2: Loop Periodik Anti-AFK
     while task.wait(120) do
         if LocalPlayer and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
             VirtualUser:CaptureController()
@@ -143,7 +141,7 @@ task.spawn(function()
 end)
 
 ----------------------------------------------------
--- 1. PENGATURAN KECEPATAN (WALKSPEED)
+-- 1. PENGATURAN KECEPATAN (ANTI-RESET SPEED)
 ----------------------------------------------------
 local SpeedFrame = Instance.new("Frame")
 SpeedFrame.Parent = Container
@@ -170,19 +168,38 @@ NormalSpeedBtn.Parent = SpeedFrame
 NormalSpeedBtn.Position = UDim2.new(0.52, 4, 0, 0)
 NormalSpeedBtn.Size = UDim2.new(0.48, -4, 1, 0)
 
+local targetSpeed = 16
+local isCustomSpeedActive = false
+
 SpeedInput.FocusLost:Connect(function(enterPressed)
     if enterPressed then
         local num = tonumber(SpeedInput.Text)
-        if num and game.Players.LocalPlayer.Character and game.Players.LocalPlayer.Character:FindFirstChild("Humanoid") then
-            game.Players.LocalPlayer.Character.Humanoid.WalkSpeed = num
+        if num then
+            targetSpeed = num
+            isCustomSpeedActive = true
         end
     end
 end)
 
 NormalSpeedBtn.MouseButton1Click:Connect(function()
+    isCustomSpeedActive = false
+    targetSpeed = 16
+    SpeedInput.Text = "16"
     if game.Players.LocalPlayer.Character and game.Players.LocalPlayer.Character:FindFirstChild("Humanoid") then
         game.Players.LocalPlayer.Character.Humanoid.WalkSpeed = 16
-        SpeedInput.Text = "16"
+    end
+end)
+
+-- Loop RenderStepped untuk Mengunci Speed secara terus menerus
+local speedConnection = game:GetService("RunService").RenderStepped:Connect(function()
+    if isCustomSpeedActive then
+        local char = game.Players.LocalPlayer.Character
+        if char then
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            if hum and hum.WalkSpeed ~= targetSpeed then
+                hum.WalkSpeed = targetSpeed
+            end
+        end
     end
 end)
 
@@ -478,7 +495,7 @@ MinusBtn.MouseButton1Click:Connect(function()
 end)
 
 ----------------------------------------------------
--- 5. FULLBRIGHT (TERANG: ON/OFF)
+-- 5. FULLBRIGHT
 ----------------------------------------------------
 local BrightBtn = createButton("Terang: OFF")
 BrightBtn.Parent = Container
@@ -673,7 +690,6 @@ local TeleportService = game:GetService("TeleportService")
 local PlaceId = game.PlaceId
 local JobId = game.JobId
 
--- Function Teleport ke Server Tersebut
 local function switchServer(findLowest)
     local servers = {}
     local req = request or http_request or (syn and syn.request) or (http and http.request)
@@ -714,6 +730,7 @@ end)
 -- CLOSE & MINIMIZE CONTROL
 ----------------------------------------------------
 CloseBtn.MouseButton1Click:Connect(function()
+    if speedConnection then speedConnection:Disconnect() end
     if nowe then toggleFly() end
     if flingConnection then flingConnection:Disconnect() end
     if brightConnection then brightConnection:Disconnect() end
