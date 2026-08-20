@@ -1,4 +1,4 @@
--- Roblox Custom GUI - BagasHub
+-- Roblox Custom GUI - BagasHub (Anti-Reset Speed, Server Hop, FireTouch & FireCD)
 local ScreenGui = Instance.new("ScreenGui")
 local MainFrame = Instance.new("Frame")
 local MainCorner = Instance.new("UICorner")
@@ -21,12 +21,12 @@ local ParentContainer = (gethui and gethui()) or game:GetService("CoreGui") or g
 ScreenGui.Parent = ParentContainer
 ScreenGui.Name = "BagasHubRefined"
 
--- Main Frame
+-- Main Frame (Ukuran dinaikkan menjadi 435 agar muat semua fitur)
 MainFrame.Name = "MainFrame"
 MainFrame.Parent = ScreenGui
 MainFrame.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
 MainFrame.Position = UDim2.new(0.35, 0, 0.18, 0)
-MainFrame.Size = UDim2.new(0, 260, 0, 395)
+MainFrame.Size = UDim2.new(0, 260, 0, 435)
 MainFrame.Active = true
 MainFrame.Draggable = true
 MainFrame.ClipsDescendants = true
@@ -190,7 +190,6 @@ NormalSpeedBtn.MouseButton1Click:Connect(function()
     end
 end)
 
--- Loop RenderStepped untuk Mengunci Speed secara terus menerus
 local speedConnection = game:GetService("RunService").RenderStepped:Connect(function()
     if isCustomSpeedActive then
         local char = game.Players.LocalPlayer.Character
@@ -590,7 +589,7 @@ WalkFlingBtn.MouseButton1Click:Connect(function()
 end)
 
 ----------------------------------------------------
--- 7. INSTANT INTERACT
+-- 7. INSTANT INTERACT & INF PROXIMITY RANGE
 ----------------------------------------------------
 local InstantInteractBtn = createButton("Instant Interact: OFF")
 InstantInteractBtn.Parent = Container
@@ -620,9 +619,6 @@ task.spawn(function()
     end
 end)
 
-----------------------------------------------------
--- 8. INFINITE PROXIMITY RANGE
-----------------------------------------------------
 local ProxiReachBtn = createButton("Inf Proximity Range: OFF")
 ProxiReachBtn.Parent = Container
 
@@ -666,6 +662,63 @@ task.spawn(function()
             end
         end
     end
+end)
+
+----------------------------------------------------
+-- 8. FITUR FIRETOUCHINTEREST & FIRECLICKDETECTOR
+----------------------------------------------------
+local FireActionFrame = Instance.new("Frame")
+FireActionFrame.Parent = Container
+FireActionFrame.Size = UDim2.new(1, 0, 0, 32)
+FireActionFrame.BackgroundTransparency = 1
+
+local FireTouchBtn = createButton("Fire Touch", Color3.fromRGB(37, 99, 235))
+FireTouchBtn.Parent = FireActionFrame
+FireTouchBtn.Size = UDim2.new(0.5, -4, 1, 0)
+
+local FireCDBtn = createButton("Fire Click", Color3.fromRGB(37, 99, 235))
+FireCDBtn.Parent = FireActionFrame
+FireCDBtn.Position = UDim2.new(0.5, 4, 0, 0)
+FireCDBtn.Size = UDim2.new(0.5, -4, 1, 0)
+
+-- Fire Touch Interest
+FireTouchBtn.MouseButton1Click:Connect(function()
+    local char = game.Players.LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    
+    local touchInterestCount = 0
+    for _, v in pairs(workspace:GetDescendants()) do
+        if v:IsA("TouchTransmitter") and v.Parent and v.Parent:IsA("BasePart") then
+            if firetouchinterest then
+                firetouchinterest(root, v.Parent, 0)
+                task.wait()
+                firetouchinterest(root, v.Parent, 1)
+                touchInterestCount = touchInterestCount + 1
+            end
+        end
+    end
+    
+    FireTouchBtn.Text = "Fired (" .. tostring(touchInterestCount) .. ")"
+    task.wait(1.5)
+    FireTouchBtn.Text = "Fire Touch"
+end)
+
+-- Fire ClickDetector
+FireCDBtn.MouseButton1Click:Connect(function()
+    local cdCount = 0
+    for _, v in pairs(workspace:GetDescendants()) do
+        if v:IsA("ClickDetector") then
+            if fireclickdetector then
+                fireclickdetector(v)
+                cdCount = cdCount + 1
+            end
+        end
+    end
+    
+    FireCDBtn.Text = "Fired (" .. tostring(cdCount) .. ")"
+    task.wait(1.5)
+    FireCDBtn.Text = "Fire Click"
 end)
 
 ----------------------------------------------------
@@ -755,7 +808,7 @@ MinimizeBtn.MouseButton1Click:Connect(function()
         MinimizeBtn.Text = "+"
     else
         Container.Visible = true
-        MainFrame.Size = UDim2.new(0, 260, 0, 395)
+        MainFrame.Size = UDim2.new(0, 260, 0, 435)
         MinimizeBtn.Text = "-"
     end
 end)
