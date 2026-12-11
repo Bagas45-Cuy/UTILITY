@@ -62,7 +62,7 @@ end
 local CFG = {
 	Name = "UTILITY",
 	Owner = "Bagas",
-	ToggleKey = Enum.KeyCode.RightShift,
+	ToggleKey = Enum.KeyCode.Q,
 	ThemeName = "Navy",
 	Accent = Color3.fromRGB(59, 130, 246),
 	SaveFile = "UtilityHub_Scripts.json",
@@ -90,13 +90,72 @@ local C = {
 	Bad = Color3.fromRGB(210, 75, 85),
 }
 
-local hasFS = (writefile and readfile and isfile) and true or false
+local function resolveFn(name)
+	local okDirect, directFn = pcall(function()
+		local map = {
+			writefile = writefile,
+			readfile = readfile,
+			isfile = isfile,
+			setclipboard = setclipboard,
+			toclipboard = toclipboard,
+			getclipboard = getclipboard,
+			fromclipboard = fromclipboard,
+			loadstring = loadstring,
+			request = request,
+			http_request = http_request,
+		}
+		return map[name]
+	end)
+	if okDirect and type(directFn) == "function" then
+		return directFn
+	end
+	if type(_G) == "table" and type(_G[name]) == "function" then
+		return _G[name]
+	end
+	if type(shared) == "table" and type(shared[name]) == "function" then
+		return shared[name]
+	end
+	if getgenv then
+		local ok, env = pcall(getgenv)
+		if ok and type(env) == "table" and type(env[name]) == "function" then
+			return env[name]
+		end
+	end
+	return nil
+end
+
+local fnWriteFile = resolveFn("writefile")
+local fnReadFile = resolveFn("readfile")
+local fnIsFile = resolveFn("isfile")
+local hasFS = (fnWriteFile ~= nil and fnReadFile ~= nil and fnIsFile ~= nil)
+
+_G.UtilityHubMemoryStore = _G.UtilityHubMemoryStore or {}
+
+local function safeWrite(file, content)
+	_G.UtilityHubMemoryStore[file] = content
+	if not hasFS then return false end
+	return pcall(fnWriteFile, file, content)
+end
+
+local function safeRead(file)
+	if hasFS then
+		local okEx, exists = pcall(fnIsFile, file)
+		if okEx and exists then
+			local okRead, data = pcall(fnReadFile, file)
+			if okRead and type(data) == "string" then
+				_G.UtilityHubMemoryStore[file] = data
+				return data
+			end
+		end
+	end
+	return _G.UtilityHubMemoryStore[file]
+end
 
 local savedState = {
 	WalkSpeed = nil,
 	JumpPower = nil,
 	FlySpeed = 20,
-	BrightnessLevel = 0, -- -100 (Dark) .. 0 (Default/Anti-Fog) .. +100 (Bright)
+	BrightnessLevel = 0,
 	AntiFling = true,
 	Noclip = false,
 	InfJump = false,
@@ -111,23 +170,23 @@ local savedState = {
 }
 
 local function saveSettings()
-	if not hasFS then return end
-	pcall(function()
-		local data = {
+	local okEnc, encoded = pcall(function()
+		return HttpService:JSONEncode({
 			Theme = CFG.ThemeName,
 			Key = CFG.ToggleKey.Name,
-			States = savedState
-		}
-		writefile(CFG.SettingsFile, HttpService:JSONEncode(data))
+			States = savedState,
+		})
 	end)
+	if okEnc and type(encoded) == "string" then
+		safeWrite(CFG.SettingsFile, encoded)
+	end
 end
 
 local function loadSettings()
-	if not hasFS then return end
-	local okExists, exists = pcall(isfile, CFG.SettingsFile)
-	if not (okExists and exists) then return end
+	local raw = safeRead(CFG.SettingsFile)
+	if not raw then return end
 	local ok, d = pcall(function()
-		return HttpService:JSONDecode(readfile(CFG.SettingsFile))
+		return HttpService:JSONDecode(raw)
 	end)
 	if ok and type(d) == "table" then
 		if d.Theme then
@@ -220,12 +279,6 @@ local function pad(l, t, r, b)
 	})
 end
 
-local function tween(obj, t, props)
-	local tw = TweenService:Create(obj, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props)
-	tw:Play()
-	return tw
-end
-
 local function smoothTween(obj, t, props)
 	local tw = TweenService:Create(obj, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props)
 	tw:Play()
@@ -240,16 +293,16 @@ local function trim(s)
 	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
-local notify -- forward declaration agar bisa dipakai di copyText
+local notify
 
 local function copyText(str, label)
 	local ok = false
-	if setclipboard then
-		local s = pcall(setclipboard, tostring(str))
-		ok = s
-	elseif toclipboard then
-		local s = pcall(toclipboard, tostring(str))
-		ok = s
+	local fnSetClip = resolveFn("setclipboard") or resolveFn("toclipboard")
+	if not fnSetClip and clipboard and type(clipboard.set) == "function" then
+		fnSetClip = clipboard.set
+	end
+	if fnSetClip then
+		ok = pcall(fnSetClip, tostring(str))
 	end
 	if type(notify) == "function" then
 		if ok then
@@ -261,13 +314,21 @@ local function copyText(str, label)
 end
 
 local function pasteText()
-	if getclipboard then
-		local ok, val = pcall(getclipboard)
-		if ok and type(val) == "string" then
-			return val
+	local candidates = {
+		resolveFn("getclipboard"),
+		resolveFn("fromclipboard"),
+		syn and syn.getclipboard,
+		clipboard and clipboard.get,
+	}
+	for _, fnGetClip in ipairs(candidates) do
+		if type(fnGetClip) == "function" then
+			local ok, val = pcall(fnGetClip)
+			if ok and type(val) == "string" then
+				return val, true
+			end
 		end
 	end
-	return nil
+	return nil, false
 end
 
 local function getVP()
@@ -1036,9 +1097,12 @@ local function slider(page, text, min, max, default, callback, formatter)
 		local w = math.max(bar.AbsoluteSize.X, 1)
 		local rel = math.clamp((x - bar.AbsolutePosition.X) / w, 0, 1)
 		local v = math.floor(min + (max - min) * rel + 0.5)
-		currentVal = v
 		fill.Size = UDim2.new(rel, 0, 1, 0)
 		knob.Position = UDim2.new(rel, 0, 0.5, 0)
+		if v == currentVal and not skipCallback then
+			return
+		end
+		currentVal = v
 		val.Text = fmt(v)
 		if not skipCallback then
 			pcall(callback, v)
@@ -1189,13 +1253,13 @@ local function getRoot()
 	return ch and (ch:FindFirstChild("HumanoidRootPart") or ch:FindFirstChild("Torso") or ch:FindFirstChild("UpperTorso"))
 end
 
---// ========== HIDE PLAYER (FULL CLEANUP + ANTI-FLICKER + EFFECTS & NAMETAG) ==========
+--// ========== HIDE PLAYER ==========
 local hidePlayerEnabled = savedState.HidePlayer and true or false
-local hiddenSnapshots = {} -- [instance] = original state
+local hiddenSnapshots = {}
 local hiddenConnections = {}
 
 local function hideSingleInstance(inst)
-	if not inst or not inst.Parent then return end
+	if not hidePlayerEnabled or not inst or not inst.Parent then return end
 	if inst:IsA("BasePart") then
 		if hiddenSnapshots[inst] == nil then
 			hiddenSnapshots[inst] = {
@@ -1223,11 +1287,6 @@ local function hideSingleInstance(inst)
 			hiddenSnapshots[inst] = { kind = "effect", enabled = inst.Enabled }
 		end
 		inst.Enabled = false
-	elseif inst:IsA("PointLight") or inst:IsA("SurfaceLight") or inst:IsA("SpotLight") then
-		if hiddenSnapshots[inst] == nil then
-			hiddenSnapshots[inst] = { kind = "light", enabled = inst.Enabled }
-		end
-		inst.Enabled = false
 	elseif inst:IsA("Highlight") then
 		if hiddenSnapshots[inst] == nil then
 			hiddenSnapshots[inst] = { kind = "highlight", enabled = inst.Enabled }
@@ -1249,9 +1308,9 @@ local function hideSingleInstance(inst)
 end
 
 local function hidePlayerCharacter(char)
-	if not char or not char.Parent then return end
+	if not hidePlayerEnabled or not char or not char.Parent then return end
 	for _, desc in ipairs(char:GetDescendants()) do
-		pcall(hideSingleInstance, desc)
+		hideSingleInstance(desc)
 	end
 end
 
@@ -1265,7 +1324,7 @@ local function restoreAllHiddenPlayers()
 					inst.CastShadow = snap.castShadow
 				elseif snap.kind == "decal" then
 					inst.Transparency = snap.transparency
-				elseif snap.kind == "gui" or snap.kind == "effect" or snap.kind == "light" or snap.kind == "highlight" then
+				elseif snap.kind == "gui" or snap.kind == "effect" or snap.kind == "highlight" then
 					inst.Enabled = snap.enabled
 				elseif snap.kind == "humanoid" then
 					inst.DisplayDistanceType = snap.displayDistanceType
@@ -1278,41 +1337,30 @@ local function restoreAllHiddenPlayers()
 	table.clear(hiddenSnapshots)
 end
 
-local function hookPlayerForHide(plr)
-	if plr == LP then return end
-	if plr.Character and hidePlayerEnabled then
-		hidePlayerCharacter(plr.Character)
+local hookedChars = {}
+local function attachCharHideWatcher(char)
+	if not char or hookedChars[char] then return end
+	hookedChars[char] = true
+	if hidePlayerEnabled then
+		hidePlayerCharacter(char)
 	end
-	local cChar = connect(plr.CharacterAdded, function(char)
+	local cDesc = char.DescendantAdded:Connect(function(desc)
 		if hidePlayerEnabled then
-			task.wait()
-			hidePlayerCharacter(char)
-			local cDesc = connect(char.DescendantAdded, function(desc)
-				if hidePlayerEnabled then
-					task.defer(function()
-						if hidePlayerEnabled then
-							pcall(hideSingleInstance, desc)
-						end
-					end)
-				end
-			end)
-			table.insert(hiddenConnections, cDesc)
+			hideSingleInstance(desc)
 		end
 	end)
-	table.insert(hiddenConnections, cChar)
+	table.insert(hiddenConnections, cDesc)
+end
 
+local function hookPlayerForHide(plr)
+	if plr == LP then return end
 	if plr.Character then
-		local cDesc = connect(plr.Character.DescendantAdded, function(desc)
-			if hidePlayerEnabled then
-				task.defer(function()
-					if hidePlayerEnabled then
-						pcall(hideSingleInstance, desc)
-					end
-				end)
-			end
-		end)
-		table.insert(hiddenConnections, cDesc)
+		attachCharHideWatcher(plr.Character)
 	end
+	local cChar = plr.CharacterAdded:Connect(function(char)
+		attachCharHideWatcher(char)
+	end)
+	table.insert(hiddenConnections, cChar)
 end
 
 for _, p in ipairs(Players:GetPlayers()) do
@@ -1327,6 +1375,7 @@ local function setHidePlayer(state)
 	if hidePlayerEnabled then
 		for _, plr in ipairs(Players:GetPlayers()) do
 			if plr ~= LP and plr.Character then
+				attachCharHideWatcher(plr.Character)
 				hidePlayerCharacter(plr.Character)
 			end
 		end
@@ -1335,23 +1384,12 @@ local function setHidePlayer(state)
 	end
 end
 
--- Loop cepat agar efek/transparansi dari game/item tidak sempat muncul kembali
-connect(RunService.Heartbeat, function()
-	if not hidePlayerEnabled then return end
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= LP and plr.Character then
-			hidePlayerCharacter(plr.Character)
-		end
-	end
-end)
-
---// ========== BRIGHTNESS SLIDER (DARK <-> ANTI-FOG <-> BRIGHT) ==========
+--// ========== BRIGHTNESS SLIDER ==========
 local brightnessLevel = savedState.BrightnessLevel or 0
 local antiFogActive = false
 
 local originalLighting = {
 	Brightness = Lighting.Brightness,
-	ClockTime = Lighting.ClockTime,
 	FogEnd = Lighting.FogEnd,
 	FogStart = Lighting.FogStart,
 	GlobalShadows = Lighting.GlobalShadows,
@@ -1361,7 +1399,7 @@ local originalLighting = {
 
 local savedEffectStates = {}
 for _, v in ipairs(Lighting:GetChildren()) do
-	if v:IsA("DepthOfFieldEffect") or v:IsA("BlurEffect") or v:IsA("SunRaysEffect") then
+	if v:IsA("DepthOfFieldEffect") or v:IsA("BlurEffect") or v:IsA("SunRaysEffect") or v:IsA("ColorCorrectionEffect") then
 		savedEffectStates[v] = v.Enabled
 	end
 end
@@ -1374,64 +1412,113 @@ if atmosphereObj then
 	origGlare = atmosphereObj.Glare
 end
 
-local mapLightsKilled = false
-local originalLightStates = {}
+local targetLighting = nil
 
-local function killMapLights(state)
-	if state then
-		if not mapLightsKilled then
-			table.clear(originalLightStates)
-			for _, v in ipairs(workspace:GetDescendants()) do
-				if v:IsA("PointLight") or v:IsA("SurfaceLight") or v:IsA("SpotLight") then
-					originalLightStates[v] = v.Enabled
-					v.Enabled = false
-				end
-			end
-			mapLightsKilled = true
-		else
-			for _, v in ipairs(workspace:GetDescendants()) do
-				if v:IsA("PointLight") or v:IsA("SurfaceLight") or v:IsA("SpotLight") then
-					if originalLightStates[v] == nil then
-						originalLightStates[v] = v.Enabled
-					end
-					v.Enabled = false
-				end
-			end
-		end
-	else
-		if mapLightsKilled then
-			for light, status in pairs(originalLightStates) do
-				if light and light.Parent then
-					light.Enabled = status
-				end
-			end
-			table.clear(originalLightStates)
-			mapLightsKilled = false
-		end
+local function computeTargetLighting()
+	if brightnessLevel < 0 then
+		local t = math.clamp(math.abs(brightnessLevel) / 100, 0, 1)
+		local keep = 1 - (t * 0.65)
+		return {
+			Brightness = math.max(0.4, originalLighting.Brightness * keep),
+			GlobalShadows = true,
+			Ambient = Color3.fromRGB(
+				math.max(28, math.floor(originalLighting.Ambient.R * 255 * keep)),
+				math.max(32, math.floor(originalLighting.Ambient.G * 255 * keep)),
+				math.max(42, math.floor(originalLighting.Ambient.B * 255 * keep))
+			),
+			OutdoorAmbient = Color3.fromRGB(
+				math.max(30, math.floor(originalLighting.OutdoorAmbient.R * 255 * keep)),
+				math.max(34, math.floor(originalLighting.OutdoorAmbient.G * 255 * keep)),
+				math.max(44, math.floor(originalLighting.OutdoorAmbient.B * 255 * keep))
+			),
+		}
+	elseif brightnessLevel > 0 then
+		local t = math.clamp(brightnessLevel / 100, 0, 1)
+		return {
+			Brightness = originalLighting.Brightness + (2 - originalLighting.Brightness) * t,
+			GlobalShadows = false,
+			Ambient = Color3.fromRGB(
+				math.floor(originalLighting.Ambient.R * 255 + (255 - originalLighting.Ambient.R * 255) * t),
+				math.floor(originalLighting.Ambient.G * 255 + (255 - originalLighting.Ambient.G * 255) * t),
+				math.floor(originalLighting.Ambient.B * 255 + (255 - originalLighting.Ambient.B * 255) * t)
+			),
+			OutdoorAmbient = Color3.fromRGB(
+				math.floor(originalLighting.OutdoorAmbient.R * 255 + (255 - originalLighting.OutdoorAmbient.R * 255) * t),
+				math.floor(originalLighting.OutdoorAmbient.G * 255 + (255 - originalLighting.OutdoorAmbient.G * 255) * t),
+				math.floor(originalLighting.OutdoorAmbient.B * 255 + (255 - originalLighting.OutdoorAmbient.B * 255) * t)
+			),
+		}
 	end
+	return nil
 end
 
-local function applyAntiFog()
-	Lighting.FogEnd = 100000
-	Lighting.FogStart = 100000
+local function applyAntiFogIfNeeded(force)
+	if not antiFogActive then return end
+	if force or Lighting.FogEnd < 90000 then
+		Lighting.FogEnd = 100000
+		Lighting.FogStart = 100000
+	end
 	local atmos = Lighting:FindFirstChildOfClass("Atmosphere")
-	if atmos then
+	if atmos and (force or atmos.Density > 0.001 or atmos.Haze > 0.001) then
 		atmos.Density = 0
 		atmos.Haze = 0
 		atmos.Glare = 0
 	end
 end
 
+local function applyBrightnessLighting(force)
+	applyAntiFogIfNeeded(force)
+	targetLighting = computeTargetLighting()
+	if not targetLighting then return end
+
+	if force or math.abs(Lighting.Brightness - targetLighting.Brightness) > 0.04 then
+		Lighting.Brightness = targetLighting.Brightness
+	end
+	if force or Lighting.GlobalShadows ~= targetLighting.GlobalShadows then
+		Lighting.GlobalShadows = targetLighting.GlobalShadows
+	end
+	if force or Lighting.Ambient ~= targetLighting.Ambient then
+		Lighting.Ambient = targetLighting.Ambient
+	end
+	if force or Lighting.OutdoorAmbient ~= targetLighting.OutdoorAmbient then
+		Lighting.OutdoorAmbient = targetLighting.OutdoorAmbient
+	end
+end
+
+local lastSaveClock = 0
+local function setBrightnessSliderValue(val, fromUserInteraction)
+	brightnessLevel = math.clamp(val, -100, 100)
+	savedState.BrightnessLevel = brightnessLevel
+
+	if fromUserInteraction then
+		antiFogActive = true
+		local now = os.clock()
+		if now - lastSaveClock > 0.25 then
+			lastSaveClock = now
+			saveSettings()
+		end
+	else
+		saveSettings()
+	end
+
+	if brightnessLevel ~= 0 then
+		for _, v in ipairs(Lighting:GetChildren()) do
+			if v:IsA("DepthOfFieldEffect") or v:IsA("BlurEffect") or v:IsA("SunRaysEffect") or v:IsA("ColorCorrectionEffect") then
+				v.Enabled = false
+			end
+		end
+	end
+	applyBrightnessLighting(true)
+end
+
 local function resetLightingAll()
 	antiFogActive = false
+	targetLighting = nil
 	brightnessLevel = 0
 	savedState.BrightnessLevel = 0
 	saveSettings()
 
-	killMapLights(false)
-
 	Lighting.Brightness = originalLighting.Brightness
-	Lighting.ClockTime = originalLighting.ClockTime
 	Lighting.FogEnd = originalLighting.FogEnd
 	Lighting.FogStart = originalLighting.FogStart
 	Lighting.GlobalShadows = originalLighting.GlobalShadows
@@ -1446,7 +1533,7 @@ local function resetLightingAll()
 	end
 
 	for _, v in ipairs(Lighting:GetChildren()) do
-		if v:IsA("DepthOfFieldEffect") or v:IsA("BlurEffect") or v:IsA("SunRaysEffect") then
+		if v:IsA("DepthOfFieldEffect") or v:IsA("BlurEffect") or v:IsA("SunRaysEffect") or v:IsA("ColorCorrectionEffect") then
 			if savedEffectStates[v] ~= nil then
 				v.Enabled = savedEffectStates[v]
 			else
@@ -1456,104 +1543,13 @@ local function resetLightingAll()
 	end
 end
 
-local function setBrightnessSliderValue(val, fromUserInteraction)
-	brightnessLevel = math.clamp(val, -100, 100)
-	savedState.BrightnessLevel = brightnessLevel
-	saveSettings()
-
-	if fromUserInteraction then
-		antiFogActive = true
-	end
-
-	if brightnessLevel < 0 then
-		-- Geser ke kiri: Mode Gelap + Anti-Fog aktif
-		local t = math.clamp(math.abs(brightnessLevel) / 100, 0, 1)
-		killMapLights(true)
-		applyAntiFog()
-		Lighting.Brightness = originalLighting.Brightness * (1 - t)
-		Lighting.ClockTime = originalLighting.ClockTime * (1 - t)
-		Lighting.GlobalShadows = true
-		Lighting.Ambient = Color3.fromRGB(
-			math.floor(originalLighting.Ambient.R * 255 * (1 - t)),
-			math.floor(originalLighting.Ambient.G * 255 * (1 - t)),
-			math.floor(originalLighting.Ambient.B * 255 * (1 - t))
-		)
-		Lighting.OutdoorAmbient = Color3.fromRGB(
-			math.floor(originalLighting.OutdoorAmbient.R * 255 * (1 - t)),
-			math.floor(originalLighting.OutdoorAmbient.G * 255 * (1 - t)),
-			math.floor(originalLighting.OutdoorAmbient.B * 255 * (1 - t))
-		)
-	elseif brightnessLevel > 0 then
-		-- Geser ke kanan: Mode Terang + Anti-Fog aktif
-		local t = math.clamp(brightnessLevel / 100, 0, 1)
-		killMapLights(false)
-		applyAntiFog()
-		Lighting.Brightness = originalLighting.Brightness + (2 - originalLighting.Brightness) * t
-		Lighting.ClockTime = originalLighting.ClockTime + (14 - originalLighting.ClockTime) * t
-		Lighting.GlobalShadows = false
-		Lighting.Ambient = Color3.fromRGB(
-			math.floor(originalLighting.Ambient.R * 255 + (255 - originalLighting.Ambient.R * 255) * t),
-			math.floor(originalLighting.Ambient.G * 255 + (255 - originalLighting.Ambient.G * 255) * t),
-			math.floor(originalLighting.Ambient.B * 255 + (255 - originalLighting.Ambient.B * 255) * t)
-		)
-		Lighting.OutdoorAmbient = Color3.fromRGB(
-			math.floor(originalLighting.OutdoorAmbient.R * 255 + (255 - originalLighting.OutdoorAmbient.R * 255) * t),
-			math.floor(originalLighting.OutdoorAmbient.G * 255 + (255 - originalLighting.OutdoorAmbient.G * 255) * t),
-			math.floor(originalLighting.OutdoorAmbient.B * 255 + (255 - originalLighting.OutdoorAmbient.B * 255) * t)
-		)
-		for _, v in ipairs(Lighting:GetChildren()) do
-			if v:IsA("DepthOfFieldEffect") or v:IsA("BlurEffect") or v:IsA("SunRaysEffect") then
-				v.Enabled = false
-			end
-		end
-	else
-		-- Posisi tengah (0)
-		killMapLights(false)
-		if antiFogActive then
-			applyAntiFog()
-		end
-	end
-end
-
-connect(RunService.RenderStepped, function()
-	if antiFogActive then
-		applyAntiFog()
-	end
-	if brightnessLevel < 0 then
-		local t = math.clamp(math.abs(brightnessLevel) / 100, 0, 1)
-		Lighting.Brightness = originalLighting.Brightness * (1 - t)
-		Lighting.ClockTime = originalLighting.ClockTime * (1 - t)
-		Lighting.GlobalShadows = true
-		Lighting.Ambient = Color3.fromRGB(
-			math.floor(originalLighting.Ambient.R * 255 * (1 - t)),
-			math.floor(originalLighting.Ambient.G * 255 * (1 - t)),
-			math.floor(originalLighting.Ambient.B * 255 * (1 - t))
-		)
-		Lighting.OutdoorAmbient = Color3.fromRGB(
-			math.floor(originalLighting.OutdoorAmbient.R * 255 * (1 - t)),
-			math.floor(originalLighting.OutdoorAmbient.G * 255 * (1 - t)),
-			math.floor(originalLighting.OutdoorAmbient.B * 255 * (1 - t))
-		)
-	elseif brightnessLevel > 0 then
-		local t = math.clamp(brightnessLevel / 100, 0, 1)
-		Lighting.Brightness = originalLighting.Brightness + (2 - originalLighting.Brightness) * t
-		Lighting.ClockTime = originalLighting.ClockTime + (14 - originalLighting.ClockTime) * t
-		Lighting.GlobalShadows = false
-		Lighting.Ambient = Color3.fromRGB(
-			math.floor(originalLighting.Ambient.R * 255 + (255 - originalLighting.Ambient.R * 255) * t),
-			math.floor(originalLighting.Ambient.G * 255 + (255 - originalLighting.Ambient.G * 255) * t),
-			math.floor(originalLighting.Ambient.B * 255 + (255 - originalLighting.Ambient.B * 255) * t)
-		)
-		Lighting.OutdoorAmbient = Color3.fromRGB(
-			math.floor(originalLighting.OutdoorAmbient.R * 255 + (255 - originalLighting.OutdoorAmbient.R * 255) * t),
-			math.floor(originalLighting.OutdoorAmbient.G * 255 + (255 - originalLighting.OutdoorAmbient.G * 255) * t),
-			math.floor(originalLighting.OutdoorAmbient.B * 255 + (255 - originalLighting.OutdoorAmbient.B * 255) * t)
-		)
-		for _, v in ipairs(Lighting:GetChildren()) do
-			if v:IsA("DepthOfFieldEffect") or v:IsA("BlurEffect") or v:IsA("SunRaysEffect") then
-				v.Enabled = false
-			end
-		end
+local lightTick = 0
+connect(RunService.Heartbeat, function(dt)
+	if brightnessLevel == 0 and not antiFogActive then return end
+	lightTick = lightTick + dt
+	if lightTick >= 0.75 then
+		lightTick = 0
+		applyBrightnessLighting(false)
 	end
 end)
 
@@ -1692,9 +1688,22 @@ do
 		end
 	end)
 
+	local function rejoinServer()
+		local PlaceId = game.PlaceId
+		local JobId = game.JobId
+
+		if #Players:GetPlayers() <= 1 then
+			LP:Kick("\nRejoining...")
+			task.wait()
+			TeleportService:Teleport(PlaceId, LP)
+		else
+			TeleportService:TeleportToPlaceInstance(PlaceId, JobId, LP)
+		end
+	end
+
 	local function switchServer(findLowest)
 		local servers = {}
-		local req = request or http_request or (syn and syn.request) or (http and http.request)
+		local req = resolveFn("request") or resolveFn("http_request") or (syn and syn.request) or (http and http.request)
 		if req then
 			local api = "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=" .. (findLowest and "Asc" or "Desc") .. "&limit=100"
 			local success, result = pcall(function()
@@ -1717,7 +1726,7 @@ do
 
 	section(Home, "Utility & Server")
 	button(Home, "Rejoin Server", function()
-		if game.JobId ~= "" then TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LP) else TeleportService:Teleport(game.PlaceId, LP) end
+		rejoinServer()
 	end)
 	buttonRow(Home, {
 		{ text = "Small Server", color = C.Card2, callback = function() switchServer(true) end },
@@ -1728,7 +1737,6 @@ do
 		if h then h.Health = 0 end
 	end)
 
-	-- Hide Player paling bawah di Home (di bawah Reset Character)
 	local hidePlayerToggle = toggle(Home, "Hide Player", hidePlayerEnabled, function(s)
 		setHidePlayer(s)
 	end)
@@ -1757,7 +1765,6 @@ do
 	end
 end
 
--- Anti-Fling Loop (Default ON, bisa di-OFF-kan)
 connect(RunService.Stepped, function()
 	if not antiFlingEnabled then return end
 	local myChar = LP.Character
@@ -1768,23 +1775,15 @@ connect(RunService.Stepped, function()
 			local char = plr.Character
 			local root = char:FindFirstChild("HumanoidRootPart")
 
-			for _, part in ipairs(char:GetDescendants()) do
-				if part:IsA("BasePart") then
-					if part.AssemblyLinearVelocity.Magnitude > 100 or part.AssemblyAngularVelocity.Magnitude > 100 then
-						part.AssemblyLinearVelocity = Vector3.zero
-						part.AssemblyAngularVelocity = Vector3.zero
-					end
-				end
+			if root and (root.AssemblyLinearVelocity.Magnitude > 100 or root.AssemblyAngularVelocity.Magnitude > 100) then
+				root.AssemblyLinearVelocity = Vector3.zero
+				root.AssemblyAngularVelocity = Vector3.zero
 			end
 
 			if myRoot and root and (root.Position - myRoot.Position).Magnitude < 15 then
 				if root.AssemblyLinearVelocity.Magnitude > 50 or root.AssemblyAngularVelocity.Magnitude > 50 then
-					for _, part in ipairs(myChar:GetDescendants()) do
-						if part:IsA("BasePart") then
-							part.AssemblyLinearVelocity = Vector3.zero
-							part.AssemblyAngularVelocity = Vector3.zero
-						end
-					end
+					myRoot.AssemblyLinearVelocity = Vector3.zero
+					myRoot.AssemblyLinearVelocity = Vector3.zero
 				end
 			end
 		end
@@ -2009,18 +2008,34 @@ do
 		local dir = Vector3.zero
 		local move = hum and hum.MoveDirection or Vector3.zero
 
+		local altDown = UIS:IsKeyDown(Enum.KeyCode.LeftAlt) or UIS:IsKeyDown(Enum.KeyCode.RightAlt)
+
 		if move.Magnitude > 0.05 then
-			dir = move * flySpeed
+			local look = cam.CFrame.LookVector
+			local flatLook = Vector3.new(look.X, 0, look.Z)
+			local pitchY = 0
+			if flatLook.Magnitude > 0.01 then
+				local forwardAmt = math.max(0, move.Unit:Dot(flatLook.Unit))
+				pitchY = look.Y * forwardAmt
+			end
+			local combined = Vector3.new(move.X, pitchY, move.Z)
+			dir = combined.Magnitude > 0 and combined.Unit * flySpeed or Vector3.zero
 		else
+			local right = cam.CFrame.RightVector
+
 			if UIS:IsKeyDown(Enum.KeyCode.W) then dir = dir + cam.CFrame.LookVector end
 			if UIS:IsKeyDown(Enum.KeyCode.S) then dir = dir - cam.CFrame.LookVector end
-			if UIS:IsKeyDown(Enum.KeyCode.D) then dir = dir + cam.CFrame.RightVector end
-			if UIS:IsKeyDown(Enum.KeyCode.A) then dir = dir - cam.CFrame.RightVector end
+			if UIS:IsKeyDown(Enum.KeyCode.D) then dir = dir + right end
+			if UIS:IsKeyDown(Enum.KeyCode.A) then dir = dir - right end
 			dir = dir.Magnitude > 0 and dir.Unit * flySpeed or Vector3.zero
 		end
 
-		if flyUp or UIS:IsKeyDown(Enum.KeyCode.Space) then dir = dir + Vector3.new(0, flySpeed, 0) end
-		if flyDown or UIS:IsKeyDown(Enum.KeyCode.E) then dir = dir - Vector3.new(0, flySpeed, 0) end
+		if flyUp or UIS:IsKeyDown(Enum.KeyCode.Space) then
+			dir = dir + Vector3.new(0, flySpeed, 0)
+		end
+		if flyDown or altDown then
+			dir = dir - Vector3.new(0, flySpeed, 0)
+		end
 
 		bv.Velocity = dir
 		bg.CFrame = cam.CFrame
@@ -2079,7 +2094,6 @@ do
 		end
 	end
 
-	-- Anti Fling di sebelah kiri WalkFling (default ON)
 	dualToggleRow(
 		PlayerPg,
 		"Anti Fling",
@@ -2361,28 +2375,45 @@ end
 local library = {}
 local libList
 local Editor
+local searchBox
 
 local function saveLibrary()
-	if not hasFS then return end
-	pcall(function() writefile(CFG.SaveFile, HttpService:JSONEncode(library)) end)
+	local clean = {}
+	for _, item in ipairs(library) do
+		if type(item) == "table" and type(item.name) == "string" and type(item.code) == "string" then
+			table.insert(clean, { name = item.name, code = item.code })
+		end
+	end
+	local okEnc, encoded = pcall(function()
+		return HttpService:JSONEncode(clean)
+	end)
+	if okEnc and type(encoded) == "string" then
+		local okDisk = safeWrite(CFG.SaveFile, encoded)
+		return okDisk, hasFS
+	end
+	return false, hasFS
 end
 
 local function loadLibrary()
-	if hasFS then
-		local okE, exists = pcall(isfile, CFG.SaveFile)
-		if okE and exists then
-			local ok, data = pcall(function() return HttpService:JSONDecode(readfile(CFG.SaveFile)) end)
-			if ok and type(data) == "table" then library = data end
+	library = {}
+	local raw = safeRead(CFG.SaveFile)
+	if type(raw) == "string" and raw ~= "" then
+		local ok, data = pcall(function()
+			return HttpService:JSONDecode(raw)
+		end)
+		if ok and type(data) == "table" then
+			for _, item in ipairs(data) do
+				if type(item) == "table" and type(item.name) == "string" and type(item.code) == "string" then
+					table.insert(library, { name = item.name, code = item.code })
+				end
+			end
 		end
-	end
-	if #library == 0 then
-		library = { { name = "Example: Hello", code = 'print("Hello from UTILITY!")' } }
 	end
 end
 
 local function runCode(code)
 	if isBlank(code) then notify("Script", "Editor is empty.", C.Bad) return end
-	local ls = loadstring
+	local ls = resolveFn("loadstring")
 	if not ls then notify("Script", "loadstring is not available.", C.Bad) return end
 	local fn, err = ls(code)
 	if not fn then notify("Syntax Error", tostring(err), C.Bad) return end
@@ -2397,7 +2428,7 @@ local function httpGet(url)
 	if not url:match("^https?://") then return nil, "URL must start with http:// or https://" end
 	local ok, res = pcall(function() return game:HttpGet(url) end)
 	if ok and type(res) == "string" then return res end
-	local req = (syn and syn.request) or http_request or request
+	local req = resolveFn("request") or resolveFn("http_request") or (syn and syn.request)
 	if req then
 		local ok2, r = pcall(req, { Url = url, Method = "GET" })
 		if ok2 and type(r) == "table" and type(r.Body) == "string" then return r.Body end
@@ -2408,47 +2439,68 @@ local function httpGet(url)
 end
 
 local function renderLibrary()
-	for _, ch in ipairs(libList:GetChildren()) do if ch:IsA("Frame") then ch:Destroy() end end
-	for i, item in ipairs(library) do
-		local row = make("Frame", {
-			Size = UDim2.new(1, 0, 0, 42),
-			BackgroundColor3 = C.Card,
-			BackgroundTransparency = 0.18,
-			LayoutOrder = i,
-			Parent = libList,
-		}, { corner(10), stroke(CFG.Accent, 1, 0.5) })
-		trackAccent(row:FindFirstChildOfClass("UIStroke"), "Color")
+	if not libList then return end
+	for _, ch in ipairs(libList:GetChildren()) do
+		if ch:IsA("Frame") then ch:Destroy() end
+	end
 
-		make("TextLabel", {
-			BackgroundTransparency = 1,
-			Position = UDim2.new(0, 12, 0, 0),
-			Size = UDim2.new(1, -176, 1, 0),
-			Font = Enum.Font.GothamMedium,
-			TextSize = 13,
-			TextColor3 = C.Text,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-			Text = item.name,
-			Parent = row,
-		})
-		local function mini(text, x, color, cb)
-			local b = make("TextButton", {
-				AnchorPoint = Vector2.new(1, 0.5),
-				Position = UDim2.new(1, x, 0.5, 0),
-				Size = UDim2.fromOffset(48, 28),
-				BackgroundColor3 = color,
-				BackgroundTransparency = 0.15,
-				Font = Enum.Font.GothamBold,
-				TextSize = 11,
+	local query = ""
+	if searchBox then
+		query = string.lower(trim(searchBox.Text or ""))
+	end
+
+	local orderIdx = 0
+	for i, item in ipairs(library) do
+		local matches = (query == "") or (string.find(string.lower(item.name), query, 1, true) ~= nil)
+		if matches then
+			orderIdx = orderIdx + 1
+			local row = make("Frame", {
+				Size = UDim2.new(1, 0, 0, 42),
+				BackgroundColor3 = C.Card,
+				BackgroundTransparency = 0.18,
+				LayoutOrder = orderIdx,
+				Parent = libList,
+			}, { corner(10), stroke(CFG.Accent, 1, 0.5) })
+			trackAccent(row:FindFirstChildOfClass("UIStroke"), "Color")
+
+			make("TextLabel", {
+				BackgroundTransparency = 1,
+				Position = UDim2.new(0, 12, 0, 0),
+				Size = UDim2.new(1, -176, 1, 0),
+				Font = Enum.Font.GothamMedium,
+				TextSize = 13,
 				TextColor3 = C.Text,
-				Text = text,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				Text = item.name,
 				Parent = row,
-			}, { corner(7) })
-			connect(b.MouseButton1Click, cb)
+			})
+			local function mini(text, x, color, cb)
+				local b = make("TextButton", {
+					AnchorPoint = Vector2.new(1, 0.5),
+					Position = UDim2.new(1, x, 0.5, 0),
+					Size = UDim2.fromOffset(48, 28),
+					BackgroundColor3 = color,
+					BackgroundTransparency = 0.15,
+					Font = Enum.Font.GothamBold,
+					TextSize = 11,
+					TextColor3 = C.Text,
+					Text = text,
+					Parent = row,
+				}, { corner(7) })
+				connect(b.MouseButton1Click, cb)
+			end
+			mini("RUN", -108, C.Good, function() runCode(item.code) end)
+			mini("LOAD", -58, CFG.Accent, function()
+				Editor.Text = item.code
+				notify("Library", "Loaded into editor: " .. item.name)
+			end)
+			mini("DEL", -8, C.Bad, function()
+				table.remove(library, i)
+				saveLibrary()
+				renderLibrary()
+			end)
 		end
-		mini("RUN", -108, C.Good, function() runCode(item.code) end)
-		mini("LOAD", -58, CFG.Accent, function() Editor.Text = item.code; notify("Library", "Loaded into editor: " .. item.name) end)
-		mini("DEL", -8, C.Bad, function() table.remove(library, i); saveLibrary(); renderLibrary() end)
 	end
 end
 
@@ -2464,13 +2516,13 @@ do
 			copyText(Editor.Text, "Script")
 		end },
 		{ text = "PASTE", color = CFG.Accent, callback = function()
-			local clip = pasteText()
-			if clip ~= nil then
+			local clip, supported = pasteText()
+			if supported and type(clip) == "string" then
 				Editor.Text = clip
-				notify("Paste", "Pasted clipboard into editor.", C.Good)
+				notify("Clipboard", "Pasted into Editor.", C.Good)
 			else
 				Editor:CaptureFocus()
-				notify("Paste", "Focused editor — press Ctrl+V or use Paste.", CFG.Accent)
+				notify("Clipboard", "Executor has no getclipboard; press Ctrl+V or Paste in box.", C.Bad)
 			end
 		end },
 	})
@@ -2479,14 +2531,28 @@ do
 	local nameBox = textbox(ScriptPg, "Script name...", 38, false)
 	button(ScriptPg, "💾  Save Script to Library", function()
 		local nm = trim(nameBox.Text)
-		if nm == "" or isBlank(Editor.Text) then notify("Library", "Enter a name and script first.", C.Bad) return end
+		if nm == "" or isBlank(Editor.Text) then
+			notify("Library", "Enter a name and script first.", C.Bad)
+			return
+		end
 		local replaced = false
 		for _, item in ipairs(library) do
-			if item.name == nm then item.code = Editor.Text; replaced = true end
+			if item.name == nm then
+				item.code = Editor.Text
+				replaced = true
+			end
 		end
-		if not replaced then table.insert(library, { name = nm, code = Editor.Text }) end
-		saveLibrary(); renderLibrary(); nameBox.Text = ""
-		notify("Library", (replaced and "Updated: " or "Saved: ") .. nm, C.Good)
+		if not replaced then
+			table.insert(library, { name = nm, code = Editor.Text })
+		end
+		local okDisk, diskSupported = saveLibrary()
+		renderLibrary()
+		nameBox.Text = ""
+		if diskSupported and okDisk then
+			notify("Library", (replaced and "Updated: " or "Saved: ") .. nm, C.Good)
+		else
+			notify("Library", (replaced and "Updated (session): " or "Saved (session): ") .. nm, C.Good)
+		end
 	end)
 
 	section(ScriptPg, "Load from URL")
@@ -2504,6 +2570,9 @@ do
 	})
 
 	section(ScriptPg, "Saved Script Library")
+	searchBox = textbox(ScriptPg, "Search Script...", 38, false)
+	connect(searchBox:GetPropertyChangedSignal("Text"), renderLibrary)
+
 	libList = make("Frame", {
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
@@ -2742,6 +2811,7 @@ cleanup = function()
 	table.clear(connections)
 	for _, c in ipairs(hiddenConnections) do pcall(function() c:Disconnect() end) end
 	table.clear(hiddenConnections)
+	table.clear(hookedChars)
 	pcall(stopFly)
 	pcall(restoreAllHiddenPlayers)
 	if flingConnection then flingConnection:Disconnect() end
